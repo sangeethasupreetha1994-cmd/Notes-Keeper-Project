@@ -1,16 +1,25 @@
 import { useState } from "react";
-import { sendMessageToGemini } from "../api-gemini";
+import api from "../api/apiInstance";
 
-export default function NoteCard({ note, index, deleteNote, updateNote }) {
+export default function NoteCard({
+  note,
+  index,
+  deleteNote,
+  updateNote,
+}) {
+  const token = localStorage.getItem("token");
 
   const [edit, setEdit] = useState(false);
-  const [data, setData] = useState(note);
+  const [data, setData] = useState({
+    ...note,
+  });
+
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const MAX_LENGTH = 120;
 
-  // ✅ SAVE EDIT
+  // SAVE EDIT
   const saveEdit = async () => {
     try {
       const updated = {
@@ -19,90 +28,110 @@ export default function NoteCard({ note, index, deleteNote, updateNote }) {
         updatedAt: new Date().toISOString(),
       };
 
-      await fetch(`http://localhost:3000/notes/${note.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(updated),
-      });
+      const response = await api.put(
+        `/notes/${note._id}`,
+        updated,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
 
-      updateNote(index, updated);
+      updateNote(index, response.data.note);
+
       setEdit(false);
     } catch (err) {
       console.error("Update error:", err);
+      alert("Failed to update note");
     }
   };
 
-  // ✅ SUMMARIZE (FIXED ERROR HANDLING)
+  // GEMINI SUMMARY
   const summarize = async () => {
     try {
       setLoading(true);
 
-      const summary = await sendMessageToGemini(
-        `Summarize:\n${note.content}`
+        const response = await api.post(
+        `/notes/${note._id}/summarize`,
+        {},
+        {
+          headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    updateNote(index, {
+      ...note,
+      summary: response.data.summary,
+    });
+
+  } catch (err) {
+    console.error("Summarize error:", err);
+    alert("Summarize failed");
+  } finally {
+    setLoading(false);
+  }
+};
+
+  // PIN / UNPIN
+  const togglePin = async () => {
+    try {
+      const response = await api.put(
+        `/notes/${note._id}`,
+        {
+          ...note,
+          pinned: !note.pinned,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
       );
 
-      const updated = { ...note, summary };
-
-      await fetch(`http://localhost:3000/notes/${note.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(updated),
-      });
-
-      updateNote(index, updated);
-
-    } catch (err) {
-      console.error("Summarize error:", err);
-      alert("Summarize failed. Check console.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // ✅ PIN
-  const togglePin = async () => {
-    const updated = { ...note, pinned: !note.pinned };
-
-    try {
-      await fetch(`http://localhost:3000/notes/${note.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(updated),
-      });
-
-      updateNote(index, updated);
+      updateNote(index, response.data.note);
     } catch (err) {
       console.error("Pin error:", err);
+      alert("Failed to update pin");
     }
   };
 
-  // ✅ DELETE
+  // DELETE
   const handleDelete = async () => {
-    try {
-      await fetch(`http://localhost:3000/notes/${note.id}`, {
-        method: "DELETE",
-      });
+  try {
+   
+    await api.post(
+      `/trash/${note._id}`,
+      {},
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
 
-      deleteNote(index);
+    deleteNote();
+  } catch (err) {
+    console.error("Delete error:", err);
+    alert("Failed to move note to trash");
+  }
+};
+  // COPY
+  const copyText = async () => {
+    try {
+      await navigator.clipboard.writeText(note.content);
+      alert("Copied!");
     } catch (err) {
-      console.error("Delete error:", err);
+      console.error(err);
     }
   };
 
-  const copyText = () => {
-    navigator.clipboard.writeText(note.content);
-    alert("Copied!");
-  };
-
-  const displayText = expanded
-    ? note.content
-    : note.content.slice(0, MAX_LENGTH);
+  const displayText =
+    expanded || !note.content
+      ? note.content
+      : note.content.slice(0, MAX_LENGTH);
 
   return (
     <div className="bg-white text-gray-800 p-3 sm:p-5 rounded-xl shadow border w-full flex flex-col justify-between relative transition duration-300 hover:shadow-lg hover:-translate-y-1 hover:border-blue-400">
@@ -125,16 +154,21 @@ export default function NoteCard({ note, index, deleteNote, updateNote }) {
           <input
             value={data.title}
             onChange={(e) =>
-              setData({ ...data, title: e.target.value })
+              setData({
+                ...data,
+                title: e.target.value,
+              })
             }
             className="w-full p-2 mt-2 rounded border text-sm"
           />
 
-          {/* ✅ BIG TEXTAREA */}
           <textarea
             value={data.content}
             onChange={(e) =>
-              setData({ ...data, content: e.target.value })
+              setData({
+                ...data,
+                content: e.target.value,
+              })
             }
             rows={10}
             className="w-full p-3 mt-2 rounded border resize-y overflow-y-auto text-sm leading-relaxed min-h-[150px] max-h-[300px]"
@@ -155,19 +189,27 @@ export default function NoteCard({ note, index, deleteNote, updateNote }) {
 
           <p className="mt-2 text-gray-700 text-sm break-words">
             {displayText}
-            {note.content.length > MAX_LENGTH && (
+
+            {note.content?.length > MAX_LENGTH && (
               <span
                 onClick={() => setExpanded(!expanded)}
                 className="text-blue-600 ml-2 cursor-pointer"
               >
-                {expanded ? "Show Less" : "Show More"}
+                {expanded
+                  ? " Show Less"
+                  : " Show More"}
               </span>
             )}
           </p>
 
           <div className="text-yellow-600 text-xs mt-2 flex flex-wrap">
-            {note.tags?.map((t, i) => (
-              <span key={i} className="mr-1">#{t}</span>
+            {note.tags?.map((tag, i) => (
+              <span
+                key={i}
+                className="mr-1"
+              >
+                #{tag}
+              </span>
             ))}
           </div>
 
@@ -187,15 +229,19 @@ export default function NoteCard({ note, index, deleteNote, updateNote }) {
           disabled={loading}
           className="border border-purple-500 text-purple-600 px-2 py-1 rounded hover:bg-purple-100 text-xs disabled:opacity-50"
         >
-          {loading ? "Summarizing..." : "✨ Summarize"}
+          {loading
+            ? "Summarizing..."
+            : "✨ Summarize"}
         </button>
 
-        <button
-          onClick={() => setEdit(true)}
-          className="border border-yellow-500 text-yellow-600 px-2 py-1 rounded hover:bg-yellow-100 text-xs"
-        >
-          Edit
-        </button>
+        {!edit && (
+          <button
+            onClick={() => setEdit(true)}
+            className="border border-yellow-500 text-yellow-600 px-2 py-1 rounded hover:bg-yellow-100 text-xs"
+          >
+            Edit
+          </button>
+        )}
 
         <button
           onClick={handleDelete}

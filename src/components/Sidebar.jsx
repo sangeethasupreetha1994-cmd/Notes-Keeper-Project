@@ -7,6 +7,7 @@ import {
   FaTrash,
   FaChartBar,
   FaCalendar,
+  FaCog,
 } from "react-icons/fa";
 
 export default function Sidebar({ open, setOpen }) {
@@ -25,7 +26,7 @@ export default function Sidebar({ open, setOpen }) {
     { name: "Analytics", icon: <FaChartBar />, path: "/analytics" },
     { name: "Calendar", icon: <FaCalendar />, path: "/calendar" },
     { name: "Profile", icon: <FaUser />, path: "/profile" },
-    { name: "Settings", icon: <FaUser />, path: "/settings" },
+    { name: "Settings", icon: <FaCog />, path: "/settings" }, // Swapped FaUser to FaCog for Settings!
   ];
 
   return (
@@ -33,31 +34,32 @@ export default function Sidebar({ open, setOpen }) {
       {/* OVERLAY */}
       {open && (
         <div
-          className="fixed inset-0 bg-black/40 z-40 md:hidden"
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden"
           onClick={() => setOpen(false)}
         ></div>
       )}
 
       {/* SIDEBAR */}
       <div
-        className={`fixed md:static z-50 top-0 left-0 h-screen w-64 bg-white border-r shadow-sm
+        className={`fixed md:static z-50 top-0 left-0 h-screen w-64 bg-slate-900/60 backdrop-blur-xl border-r border-white/5 shadow-2xl
         ${open ? "translate-x-0" : "-translate-x-full"}
-        md:translate-x-0 transition duration-300 flex flex-col`}
+        md:translate-x-0 transition-transform duration-300 flex flex-col text-slate-200`}
       >
 
         {/* HEADER */}
-        <div className="flex items-center justify-between px-5 py-4 border-b">
-          <h1 className="text-lg font-semibold text-gray-800 tracking-wide">Notes AI</h1>
+        <div className="flex items-center justify-between px-6 py-5 border-b border-white/5">
+          <h1 className="text-xl font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">
+            Notes AI <span className="text-yellow-400">🚀</span>
+          </h1>
 
           <FaTimes
-            className="md:hidden cursor-pointer text-gray-600"
+            className="md:hidden cursor-pointer text-slate-400 hover:text-white text-lg transition"
             onClick={() => setOpen(false)}
           />
         </div>
 
         {/* MENU */}
-        <div className="flex-1 overflow-y-auto py-3">
-
+        <div className="flex-1 overflow-y-auto py-4 space-y-1 px-3">
           {menu.map((item, i) => {
             const active = location.pathname === item.path;
 
@@ -65,27 +67,26 @@ export default function Sidebar({ open, setOpen }) {
               <div
                 key={i}
                 onClick={() => go(item.path)}
-                className={`flex items-center gap-4 px-6 py-3 cursor-pointer transition group
+                className={`flex items-center gap-4 px-4 py-3 rounded-xl cursor-pointer transition-all duration-200 group
                 ${active
-                  ? "bg-gray-100 border-l-4 border-blue-500 text-blue-600"
-                  : "text-gray-700 hover:bg-gray-100"
+                  ? "bg-white/10 text-yellow-400 shadow-lg border border-white/10 font-semibold"
+                  : "text-slate-400 hover:bg-white/5 hover:text-slate-100"
                 }`}
               >
-                <span className={`text-lg ${active ? "text-blue-600" : "text-gray-500 group-hover:text-gray-700"}`}>
+                <span className={`text-lg transition-transform duration-200 group-hover:scale-110 ${active ? "text-yellow-400" : "text-slate-400 group-hover:text-slate-200"}`}>
                   {item.icon}
                 </span>
 
-                <span className="font-medium text-sm tracking-wide">
+                <span className="text-sm tracking-wide">
                   {item.name}
                 </span>
               </div>
             );
           })}
-
         </div>
 
         {/* FOOTER */}
-        <div className="px-5 py-3 border-t text-xs text-gray-500">
+        <div className="px-6 py-4 border-t border-white/5 text-xs text-slate-500 tracking-wider">
           Notes App v1.0
         </div>
 

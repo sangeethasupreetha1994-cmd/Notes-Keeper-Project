@@ -1,4 +1,4 @@
-const API_KEY = "AIzaSyDLKBHb18AnL1byQvF6iMSa2B37q3Dk7b8"; 
+const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 
 export const sendMessageToGemini = async (message) => {
   try {
@@ -19,11 +19,20 @@ export const sendMessageToGemini = async (message) => {
       }
     );
 
+    // Check API errors
+    if (!res.ok) {
+      const errorData = await res.json();
+      console.error("Gemini Error:", errorData);
+
+      return `⚠️ Gemini Error: ${
+        errorData?.error?.message || "Unknown error"
+      }`;
+    }
+
     const data = await res.json();
 
-    console.log("Gemini FULL response:", data); // 🔥 IMPORTANT
+    console.log("Gemini Response:", data);
 
-    // ✅ SAFER EXTRACTION
     if (
       data &&
       data.candidates &&
@@ -36,7 +45,6 @@ export const sendMessageToGemini = async (message) => {
     }
 
     return "⚠️ No response from AI";
-
   } catch (err) {
     console.error("Gemini API error:", err);
     return "❌ Error getting response";

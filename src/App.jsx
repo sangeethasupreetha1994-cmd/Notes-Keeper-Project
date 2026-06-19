@@ -1,15 +1,13 @@
 import { Routes, Route } from "react-router-dom";
+
 import Navbar from "./components/Navbar";
+
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import Dashboard from "./pages/Dashboard";
 import Success from "./pages/Success";
-import Profile from "./pages/Profile"
-import ProtectedRoute from "./components/ProtectedRoute";
-import AddNote from "./components/AddNote";
-import Chatbot from "./components/Chatbot.jsx";
-import ChatPage from "./pages/ChatPage.jsx";
+import Dashboard from "./pages/Dashboard";
+import Profile from "./pages/Profile";
 import Trash from "./pages/Trash";
 import Analytics from "./pages/Analytics";
 import CalendarPage from "./pages/Calendar";
@@ -17,58 +15,121 @@ import Settings from "./pages/Settings";
 import SharePage from "./pages/SharePage";
 import PreviewPage from "./pages/PreviewPage";
 
-export default function App(){
+import AddNote from "./components/AddNote";
+import Chatbot from "./components/Chatbot";
+import ProtectedRoute from "./components/ProtectedRoute";
 
-return(
+import ChatPage from "./pages/ChatPage";
 
-<>
+export default function App() {
+  return (
+    <>
+      <Navbar />
 
-<Navbar/>
+      <Routes>
+        {/* PUBLIC ROUTES */}
+        <Route path="/" element={<Home />} />
 
-<Routes>
+        <Route path="/login" element={<Login />} />
 
-<Route path="/" element={<Home/>}/>
+        <Route path="/register" element={<Register />} />
 
-<Route path="/login" element={<Login/>}/>
+        <Route path="/success" element={<Success />} />
 
-<Route path="/register" element={<Register/>}/>
+        {/* PUBLIC SHARE ROUTE */}
+        <Route path="/share/:id" element={<SharePage />} />
 
-<Route path="/success" element={<Success/>}/>
+        {/* PROTECTED ROUTES */}
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
 
-<Route path="/profile" element={<Profile />} />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <Profile />
+            </ProtectedRoute>
+          }
+        />
 
-<Route path="/AddNote" element={<AddNote />} />
+        <Route
+          path="/addnote"
+          element={
+            <ProtectedRoute>
+              <AddNote />
+            </ProtectedRoute>
+          }
+        />
 
-<Route path="/chatbot" element={<Chatbot />} />
+        <Route
+          path="/chatbot"
+          element={
+            <ProtectedRoute>
+              <Chatbot />
+            </ProtectedRoute>
+          }
+        />
 
-<Route path="/chat" element={<ChatPage />} />
+        <Route
+          path="/chat"
+          element={
+            <ProtectedRoute>
+              <ChatPage />
+            </ProtectedRoute>
+          }
+        />
 
-<Route path="/trash" element={<Trash />} />
+        <Route
+          path="/trash"
+          element={
+            <ProtectedRoute>
+              <Trash />
+            </ProtectedRoute>
+          }
+        />
 
-<Route path="/analytics" element={<Analytics />} />
+        <Route
+          path="/analytics"
+          element={
+            <ProtectedRoute>
+              <Analytics />
+            </ProtectedRoute>
+          }
+        />
 
-<Route path="/calendar" element={<CalendarPage />} />
+        <Route
+          path="/calendar"
+          element={
+            <ProtectedRoute>
+              <CalendarPage />
+            </ProtectedRoute>
+          }
+        />
 
-<Route path="/settings" element={<Settings />} />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <Settings />
+            </ProtectedRoute>
+          }
+        />
 
-<Route path="/share/:id" element={<SharePage />} />
-
-<Route path="/preview" element={<PreviewPage />} />
-
-{/* ✅ PROTECTED DASHBOARD */}
-<Route
-  path="/dashboard"
-  element={
-    <ProtectedRoute>
-      <Dashboard />
-    </ProtectedRoute>
-  }
-/>
-
-</Routes>
-
-</>
-
-);
-
+        <Route
+          path="/preview"
+          element={
+            <ProtectedRoute>
+              <PreviewPage />
+            </ProtectedRoute>
+          }
+        />
+      </Routes>
+    </>
+  );
 }

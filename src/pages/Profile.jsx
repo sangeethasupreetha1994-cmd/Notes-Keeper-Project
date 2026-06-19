@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
+import api from "../api/apiInstance";
 
 export default function Profile() {
-
   const [user, setUser] = useState({});
   const [edit, setEdit] = useState(false);
   const [notesCount, setNotesCount] = useState(0);
@@ -13,79 +13,111 @@ export default function Profile() {
   const defaultImage =
     "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQvJylUn0CejyFlmTGgxTSXbXWge4DMBLJztg&s";
 
-  // ✅ LOAD FROM API
   useEffect(() => {
-    const loadProfile = async () => {
-      try {
-        // 👉 GET USER (assume first user)
-        const userRes = await fetch("http://localhost:3000/users");
-        const users = await userRes.json();
-        const storedUser = users[0] || {};
-
-        // 👉 GET NOTES
-        const notesRes = await fetch("http://localhost:3000/notes");
-        const notes = await notesRes.json();
-
-        setUser(storedUser);
-        setNotesCount(notes.length);
-
-        // ✅ NOTES CREATED
-        setUser((prev) => ({
-          ...prev,
-          notesCreated: notes.length
-        }));
-
-        const img = localStorage.getItem("profileImage");
-        if (img) setProfileImage(img);
-
-        // ✅ JOINED DAYS
-        if (storedUser.createdAt) {
-          const created = new Date(storedUser.createdAt);
-          const now = new Date();
-          const diff = Math.floor((now - created) / (1000 * 60 * 60 * 24));
-          setJoinedDays(diff);
-        }
-
-        // ✅ LAST LOGIN
-        if (storedUser.lastLogin) {
-          const last = new Date(storedUser.lastLogin);
-          const now = new Date();
-          const diffMs = now - last;
-          const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-          const diffDays = Math.floor(diffHours / 24);
-
-          let text = "";
-          if (diffMs < 60000) text = "Just now";
-          else if (diffHours < 1) text = "Less than 1 hour ago";
-          else if (diffHours < 24) text = `${diffHours} hour${diffHours === 1 ? "" : "s"} ago`;
-          else text = `${diffDays} day${diffDays === 1 ? "" : "s"} ago`;
-
-          setLastLoginText(text);
-        } else {
-          setLastLoginText("First time login");
-        }
-
-      } catch (err) {
-        console.error("Profile load error:", err);
-      }
-    };
-
     loadProfile();
   }, []);
 
+  const loadProfile = async () => {
+    try {
+      const token = localStorage.getItem("token");
+
+      // CURRENT USER
+      const userRes = await api.get("/users/me", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const currentUser = userRes.data;
+
+      setUser(currentUser);
+
+      // NOTES COUNT
+      const notesRes = await api.get("/notes", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const notes = notesRes.data;
+
+      setNotesCount(notes.length);
+
+      // PROFILE IMAGE
+      const img = localStorage.getItem("profileImage");
+
+      if (img) {
+        setProfileImage(img);
+      }
+
+      // JOINED DAYS
+      if (currentUser.createdAt) {
+        const created = new Date(currentUser.createdAt);
+        const now = new Date();
+
+        const diff = Math.floor(
+          (now - created) / (1000 * 60 * 60 * 24)
+        );
+
+        setJoinedDays(diff);
+      }
+
+      // LAST LOGIN
+      if (currentUser.lastLogin) {
+        const last = new Date(currentUser.lastLogin);
+        const now = new Date();
+
+        const diffMs = now - last;
+        const diffHours = Math.floor(
+          diffMs / (1000 * 60 * 60)
+        );
+
+        const diffDays = Math.floor(diffHours / 24);
+
+        let text = "";
+
+        if (diffMs < 60000) {
+          text = "Just now";
+        } else if (diffHours < 1) {
+          text = "Less than 1 hour ago";
+        } else if (diffHours < 24) {
+          text = `${diffHours} hour${
+            diffHours === 1 ? "" : "s"
+          } ago`;
+        } else {
+          text = `${diffDays} day${
+            diffDays === 1 ? "" : "s"
+          } ago`;
+        }
+
+        setLastLoginText(text);
+      } else {
+        setLastLoginText("First login");
+      }
+    } catch (err) {
+      console.error("Profile load error:", err);
+    }
+  };
+
   const handleImageUpload = (e) => {
     const file = e.target.files[0];
+
     if (!file) return;
 
     const reader = new FileReader();
 
     reader.onload = () => {
       const img = new Image();
+
       img.src = reader.result;
 
       img.onload = () => {
         const canvas = document.createElement("canvas");
-        const size = Math.min(img.width, img.height);
+
+        const size = Math.min(
+          img.width,
+          img.height
+        );
 
         canvas.width = 300;
         canvas.height = 300;
@@ -104,10 +136,15 @@ export default function Profile() {
           300
         );
 
-        const cropped = canvas.toDataURL("image/jpeg", 0.9);
+        const cropped =
+          canvas.toDataURL("image/jpeg", 0.9);
 
         setProfileImage(cropped);
-        localStorage.setItem("profileImage", cropped);
+
+        localStorage.setItem(
+          "profileImage",
+          cropped
+        );
       };
     };
 
@@ -119,27 +156,36 @@ export default function Profile() {
     setProfileImage("");
   };
 
-  // ✅ SAVE TO API
   const handleSave = async () => {
     try {
-      await fetch(`http://localhost:3000/users/${user.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(user),
-      });
+      const token = localStorage.getItem("token");
+
+      const updatedUser = {
+        username: user.username,
+        email: user.email,
+      };
+
+      await api.put(
+        `/users/${user._id}`,
+        updatedUser,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
 
       setEdit(false);
 
+      alert("Profile updated successfully");
     } catch (err) {
       console.error("Save error:", err);
+      alert("Failed to update profile");
     }
   };
 
   return (
     <div className="min-h-screen flex justify-center items-center bg-gray-100 p-4">
-
       <div className="bg-white p-6 md:p-8 rounded-2xl w-full max-w-md shadow-xl border space-y-5">
 
         <h2 className="text-2xl md:text-3xl font-semibold text-center">
@@ -150,24 +196,30 @@ export default function Profile() {
 
           <img
             src={profileImage || defaultImage}
+            alt="Profile"
             onClick={() => setPreviewOpen(true)}
             className="w-28 h-28 md:w-32 md:h-32 rounded-full object-cover border-4 border-pink-400 shadow cursor-pointer"
           />
 
           <div className="flex flex-wrap gap-3 mt-3 justify-center">
-            <label className="border border-blue-500 text-blue-600 font-semibold px-4 py-1 rounded cursor-pointer hover:bg-blue-100 hover:text-blue-700 transition text-sm">
+
+            <label className="border border-blue-500 text-blue-600 font-semibold px-4 py-1 rounded cursor-pointer hover:bg-blue-100 transition text-sm">
               Change
-              <input type="file" onChange={handleImageUpload} hidden />
+              <input
+                type="file"
+                hidden
+                onChange={handleImageUpload}
+              />
             </label>
 
             <button
               onClick={removeImage}
-              className="border border-red-500 text-red-600 font-semibold px-4 py-1 rounded text-sm hover:bg-red-100 hover:text-red-700 transition"
+              className="border border-red-500 text-red-600 px-4 py-1 rounded hover:bg-red-100 text-sm"
             >
               Remove
             </button>
-          </div>
 
+          </div>
         </div>
 
         {previewOpen && (
@@ -177,6 +229,7 @@ export default function Profile() {
           >
             <img
               src={profileImage || defaultImage}
+              alt="Preview"
               className="max-w-[90%] max-h-[90%] rounded-xl"
             />
           </div>
@@ -185,71 +238,90 @@ export default function Profile() {
         <div className="space-y-4">
 
           <div>
-            <label className="font-medium">Name</label>
+            <label className="font-medium">
+              Username
+            </label>
+
             <input
-              value={user.name || ""}
+              value={user.username || ""}
               disabled={!edit}
-              onChange={(e) => setUser({ ...user, name: e.target.value })}
+              onChange={(e) =>
+                setUser({
+                  ...user,
+                  username: e.target.value,
+                })
+              }
               className="w-full p-2 rounded border"
             />
           </div>
 
           <div>
-            <label className="font-medium">Email</label>
+            <label className="font-medium">
+              Email
+            </label>
+
             <input
               value={user.email || ""}
               disabled={!edit}
-              onChange={(e) => setUser({ ...user, email: e.target.value })}
+              onChange={(e) =>
+                setUser({
+                  ...user,
+                  email: e.target.value,
+                })
+              }
               className="w-full p-2 rounded border"
             />
           </div>
 
           <div>
-            <label className="font-medium">Joined</label>
+            <label className="font-medium">
+              Joined
+            </label>
+
             <p className="bg-gray-50 p-2 rounded border">
-              {joinedDays === 0 ? "Today" : `${joinedDays} days ago`}
+              {joinedDays === 0
+                ? "Today"
+                : `${joinedDays} days ago`}
             </p>
           </div>
 
           <div>
-            <label className="font-medium">Last Login</label>
+            <label className="font-medium">
+              Last Login
+            </label>
+
             <p className="bg-gray-50 p-2 rounded border">
               {lastLoginText}
             </p>
           </div>
 
           <div>
-            <label className="font-medium">Total Notes</label>
+            <label className="font-medium">
+              Total Notes
+            </label>
+
             <p className="bg-gray-50 p-2 rounded border">
               {notesCount}
-            </p>
-          </div>
-
-          <div>
-            <label className="font-medium">Notes Created</label>
-            <p className="bg-gray-50 p-2 rounded border">
-              {user.notesCreated || 0}
             </p>
           </div>
 
           {!edit ? (
             <button
               onClick={() => setEdit(true)}
-              className="w-full border border-yellow-500 text-yellow-600 font-semibold py-2 rounded hover:bg-yellow-100 hover:text-yellow-700 transition"
+              className="w-full border border-yellow-500 text-yellow-600 py-2 rounded hover:bg-yellow-100"
             >
               Edit Profile ✏️
             </button>
           ) : (
             <button
               onClick={handleSave}
-              className="w-full border border-green-500 text-green-600 font-semibold py-2 rounded hover:bg-green-100 hover:text-green-700 transition"
+              className="w-full border border-green-500 text-green-600 py-2 rounded hover:bg-green-100"
             >
               Save Changes ✅
             </button>
           )}
 
         </div>
-
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import api from "../api/apiInstance";
 
 export default function AddNote() {
   const navigate = useNavigate();
@@ -13,111 +14,163 @@ export default function AddNote() {
     reminder: "",
   });
 
+  const [loading, setLoading] = useState(false);
+
   const handleAdd = async (e) => {
     e.preventDefault();
 
     if (!note.title.trim() || !note.content.trim()) {
-      alert("All fields required");
+      alert("Title and Content are required");
       return;
     }
 
-    const formattedTags = note.tags
-      ? note.tags.split(",").map((t) => t.trim()).filter((t) => t !== "")
+    let formattedTags = note.tags
+      ? note.tags
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter((tag) => tag !== "")
       : [];
 
+      const text = (
+  note.title +
+  " " +
+  note.content
+).toLowerCase();
+
+if (
+  text.includes("exam") ||
+  text.includes("study") ||
+  text.includes("assignment")
+) {
+  formattedTags.push("study");
+}
+
+if (
+  text.includes("meeting") ||
+  text.includes("client") ||
+  text.includes("office")
+) {
+  formattedTags.push("work");
+}
+
+if (
+  text.includes("shopping") ||
+  text.includes("family") ||
+  text.includes("home")
+) {
+  formattedTags.push("personal");
+}
+
+formattedTags = [...new Set(formattedTags)];
+
     const newNote = {
-      ...note,
+      title: note.title,
+      content: note.content,
       tags: formattedTags,
-      type: note.type || "study",
-      category: note.category || "work",
+      type: note.type,
+      category: note.category,
+      reminder: note.reminder,
       pinned: false,
       favorite: false,
-      date: new Date().toLocaleString(),
-      updatedAt: new Date().toISOString(),
     };
 
     try {
-      // ✅ SAVE NOTE (API)
-      const res = await fetch("http://localhost:3000/notes", {
-        method: "POST",
+      setLoading(true);
+
+      const token = localStorage.getItem("token");
+
+      await api.post("/notes/create", newNote, {
         headers: {
-          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(newNote),
       });
 
-      const savedNote = await res.json();
-
-      // ✅ ADD NOTIFICATION (API)
-      await fetch("http://localhost:3000/notifications", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          userId: savedNote.id,
-          message: `Note "${savedNote.title}" added 🎉`,
-          read: false,
-          date: new Date().toISOString(),
-        }),
-      });
+      alert("Note added successfully 🎉");
 
       navigate("/dashboard");
-
     } catch (err) {
-      console.error("API error:", err);
-      alert("Something went wrong");
+      console.error("Add Note Error:", err);
+
+      alert(
+        err.response?.data?.message ||
+          "Failed to add note"
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
     <div className="min-h-screen flex justify-center items-center bg-gray-100 p-4">
-
       <div className="bg-white p-6 md:p-8 rounded-2xl w-full max-w-md shadow-xl border space-y-5">
-
         <h2 className="text-xl md:text-2xl font-bold text-center">
           Add Note 📝
         </h2>
 
         <form onSubmit={handleAdd} className="space-y-4">
-
           <input
             type="text"
             placeholder="Title"
+            value={note.title}
             className="w-full p-2 rounded border"
-            onChange={(e) => setNote({ ...note, title: e.target.value })}
+            onChange={(e) =>
+              setNote({
+                ...note,
+                title: e.target.value,
+              })
+            }
           />
 
           <textarea
             placeholder="Write your note..."
-            className="w-full p-2 rounded border"
             rows="4"
-            onChange={(e) => setNote({ ...note, content: e.target.value })}
-          ></textarea>
+            value={note.content}
+            className="w-full p-2 rounded border"
+            onChange={(e) =>
+              setNote({
+                ...note,
+                content: e.target.value,
+              })
+            }
+          />
 
           <input
             type="text"
             placeholder="Tags (react, exam, important)"
+            value={note.tags}
             className="w-full p-2 rounded border"
-            onChange={(e) => setNote({ ...note, tags: e.target.value })}
+            onChange={(e) =>
+              setNote({
+                ...note,
+                tags: e.target.value,
+              })
+            }
           />
 
           {/* CATEGORY */}
           <div>
             <p className="text-sm mb-1">📂 Category</p>
+
             <div className="flex flex-wrap gap-2">
               {["work", "personal"].map((c) => (
                 <button
                   type="button"
                   key={c}
-                  onClick={() => setNote({ ...note, category: c })}
+                  onClick={() =>
+                    setNote({
+                      ...note,
+                      category: c,
+                    })
+                  }
                   className={`px-3 py-1 rounded border font-semibold transition ${
                     note.category === c
                       ? "border-yellow-500 text-yellow-600 bg-yellow-100"
                       : "border-gray-300 text-gray-700 hover:bg-gray-100"
                   }`}
                 >
-                  {c === "work" ? "💼 Work" : "🏠 Personal"}
+                  {c === "work"
+                    ? "💼 Work"
+                    : "🏠 Personal"}
                 </button>
               ))}
             </div>
@@ -126,12 +179,26 @@ export default function AddNote() {
           {/* TYPE */}
           <div>
             <p className="text-sm mb-1">🏷 Type</p>
+
             <div className="flex flex-wrap gap-2">
-              {["study", "idea", "todo", "journal", "code", "link", "goal"].map((t) => (
+              {[
+                "study",
+                "idea",
+                "todo",
+                "journal",
+                "code",
+                "link",
+                "goal",
+              ].map((t) => (
                 <button
                   type="button"
                   key={t}
-                  onClick={() => setNote({ ...note, type: t })}
+                  onClick={() =>
+                    setNote({
+                      ...note,
+                      type: t,
+                    })
+                  }
                   className={`px-2 py-1 rounded text-sm border font-semibold transition ${
                     note.type === t
                       ? "border-blue-500 text-blue-600 bg-blue-100"
@@ -146,19 +213,33 @@ export default function AddNote() {
 
           <input
             type="date"
+            value={note.reminder}
             className="w-full p-2 rounded border"
-            onChange={(e) => setNote({ ...note, reminder: e.target.value })}
+            onChange={(e) =>
+              setNote({
+                ...note,
+                reminder: e.target.value,
+              })
+            }
           />
 
           <div className="bg-gray-50 p-3 rounded text-sm border">
-            <p>📂 <b>{note.category}</b></p>
-            <p>🏷 <b>{note.type}</b></p>
+            <p>
+              📂 <b>{note.category}</b>
+            </p>
+
+            <p>
+              🏷 <b>{note.type}</b>
+            </p>
           </div>
 
-          <button className="w-full border border-green-500 text-green-600 font-semibold py-2 rounded hover:bg-green-100 hover:text-green-700 transition">
-            Save Note
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full border border-green-500 text-green-600 font-semibold py-2 rounded hover:bg-green-100 hover:text-green-700 transition disabled:opacity-50"
+          >
+            {loading ? "Saving..." : "Save Note"}
           </button>
-
         </form>
       </div>
     </div>

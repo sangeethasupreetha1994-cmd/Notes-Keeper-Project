@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { sendMessageToGemini } from "../api-gemini";
+import api from "../api/apiInstance";
 import {
   FaMicrophone,
   FaSearch,
@@ -15,136 +16,179 @@ export default function ChatPage() {
 
   const chatEndRef = useRef(null);
 
-  // 🌗 Theme from Navbar
   const dark = localStorage.getItem("theme") === "dark";
 
-  // ✅ Load chats (FIXED)
+  const token = localStorage.getItem("token");
+
+  // LOAD CHATS
   useEffect(() => {
-    const loadChats = async () => {
-      try {
-        const res = await fetch("http://localhost:3000/chats");
-        const data = await res.json();
-
-        const safeData = Array.isArray(data) ? data : [];
-
-        const formatted = safeData.flatMap((chat) => [
-          { sender: "user", text: chat.user },
-          { sender: "bot", text: chat.bot },
-        ]);
-
-        setMessages(formatted);
-      } catch (err) {
-        console.error("Load chat error:", err);
-        setMessages([]);
-      }
-    };
-
     loadChats();
   }, []);
 
-  // 🔽 Auto scroll
+  const loadChats = async () => {
+    try {
+      const res = await api.get("/chats", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const chats = res.data;
+
+      const formatted = chats.flatMap((chat) => [
+        {
+          sender: "user",
+          text: chat.userMessage,
+          chatId: chat._id,
+        },
+        {
+          sender: "bot",
+          text: chat.botMessage,
+          chatId: chat._id,
+        },
+      ]);
+
+      setMessages(formatted);
+    } catch (err) {
+      console.error("Load chat error:", err);
+      setMessages([]);
+    }
+  };
+
+  // AUTO SCROLL
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    chatEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+    });
   }, [messages]);
 
-  // 🤖 Send
+  // SEND MESSAGE
   const handleSend = async () => {
     if (!input.trim()) return;
 
     const userText = input;
 
-    setMessages((prev) => [...prev, { sender: "user", text: userText }]);
+    setMessages((prev) => [
+      ...prev,
+      {
+        sender: "user",
+        text: userText,
+      },
+    ]);
+
+    setInput("");
     setLoading(true);
 
     try {
+      // Gemini Response
       const reply = await sendMessageToGemini(userText);
-
-      setMessages((prev) => [...prev, { sender: "bot", text: reply }]);
-
-      // ✅ SAVE CHAT (FIXED)
-      await fetch("http://localhost:3000/chats", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user: userText,
-          bot: reply,
-          time: new Date().toLocaleString(),
-        }),
-      });
-
-    } catch (err) {
-      console.error("Chat send error:", err);
 
       setMessages((prev) => [
         ...prev,
         {
           sender: "bot",
-          text: "⚠️ API limit reached. Try again later.",
+          text: reply,
+        },
+      ]);
+
+      // Save to Backend
+      await api.post(
+        "/chats",
+        {
+          userMessage: userText,
+          botMessage: reply,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+    } catch (err) {
+      console.error(err);
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          sender: "bot",
+          text: "⚠️ Failed to get AI response.",
         },
       ]);
     }
 
-    setInput("");
     setLoading(false);
   };
 
-  // 🎤 Voice
+  // VOICE INPUT
   const startVoice = () => {
     const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
+      window.SpeechRecognition ||
+      window.webkitSpeechRecognition;
 
-    if (!SpeechRecognition) return alert("Voice not supported");
+    if (!SpeechRecognition) {
+      alert("Voice recognition not supported");
+      return;
+    }
 
     const recognition = new SpeechRecognition();
-    recognition.onresult = (e) =>
+
+    recognition.onresult = (e) => {
       setInput(e.results[0][0].transcript);
+    };
 
     recognition.start();
   };
 
-  // 🗑️ Clear (FIXED)
+  // CLEAR CHATS
   const clearChats = async () => {
     if (!window.confirm("Clear all chats?")) return;
 
     try {
-      const res = await fetch("http://localhost:3000/chats");
-      const data = await res.json();
-
-      for (let chat of data) {
-        await fetch(`http://localhost:3000/chats/${chat.id}`, {
-          method: "DELETE",
-        });
-      }
+      await api.delete("/chats", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
       setMessages([]);
     } catch (err) {
-      console.error("Clear chat error:", err);
+      console.error("Clear chats error:", err);
     }
   };
 
-  // 🔍 Search
+  // SEARCH
   const filteredMessages = messages.filter((msg) =>
     msg.text.toLowerCase().includes(search.toLowerCase())
   );
 
-  // ✨ Summarize
+  // SUMMARIZE
   const summarizeChat = async () => {
     if (messages.length === 0) return;
 
-    const fullText = messages.map((m) => m.text).join("\n");
+    const fullText = messages
+      .map((msg) => msg.text)
+      .join("\n");
 
     try {
+      setLoading(true);
+
       const summary = await sendMessageToGemini(
-        `Summarize this conversation:\n${fullText}`
+        `Summarize this conversation in 3 lines:\n${fullText}`
       );
 
       setMessages((prev) => [
         ...prev,
-        { sender: "bot", text: "📌 Summary:\n" + summary },
+        {
+          sender: "bot",
+          text: `📌 Summary:\n${summary}`,
+        },
       ]);
     } catch (err) {
-      console.error("Summary error:", err);
-      alert("⚠️ Cannot summarize now (API limit)");
+      console.error(err);
+
+      alert("Unable to summarize");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -156,29 +200,30 @@ export default function ChatPage() {
           : "bg-gradient-to-br from-[#e0f2fe] via-[#f8fafc] to-[#dbeafe] text-black"
       }`}
     >
-      {/* 💬 CHAT BOX */}
       <div
         className={`w-full max-w-2xl h-[80vh] flex flex-col rounded-xl backdrop-blur-md ${
           dark
-            ? "bg-slate-900/80 border border-slate-700 shadow-2xl shadow-black/50"
-            : "bg-white/80 border border-gray-300 shadow-2xl shadow-gray-400/40"
+            ? "bg-slate-900/80 border border-slate-700"
+            : "bg-white/80 border border-gray-300"
         }`}
       >
         {/* HEADER */}
         <div className="p-4 border-b flex justify-between items-center">
-          <h2 className="font-bold text-lg">Chatbot 💬</h2>
+          <h2 className="font-bold text-lg">
+            Chatbot 💬
+          </h2>
 
           <div className="flex gap-2">
             <button
               onClick={summarizeChat}
-              className="bg-purple-500 px-3 py-1 rounded text-white text-sm"
+              className="bg-purple-500 px-3 py-1 rounded text-white"
             >
               <FaMagic />
             </button>
 
             <button
               onClick={clearChats}
-              className="bg-red-500 px-3 py-1 rounded text-white text-sm"
+              className="bg-red-500 px-3 py-1 rounded text-white"
             >
               <FaTrash />
             </button>
@@ -191,7 +236,9 @@ export default function ChatPage() {
 
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) =>
+              setSearch(e.target.value)
+            }
             placeholder="Search..."
             className={`flex-1 p-2 rounded ${
               dark
@@ -203,16 +250,15 @@ export default function ChatPage() {
 
         {/* CHAT */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
-
           {filteredMessages.length === 0 && (
             <p className="text-center opacity-60">
               Start chatting 👇
             </p>
           )}
 
-          {filteredMessages.map((msg, i) => (
+          {filteredMessages.map((msg, index) => (
             <div
-              key={i}
+              key={index}
               className={`p-2 rounded max-w-[70%] ${
                 msg.sender === "user"
                   ? "bg-green-500 text-white ml-auto"
@@ -225,7 +271,9 @@ export default function ChatPage() {
             </div>
           ))}
 
-          {loading && <div>Typing...</div>}
+          {loading && (
+            <div>Typing...</div>
+          )}
 
           <div ref={chatEndRef}></div>
         </div>
@@ -241,7 +289,9 @@ export default function ChatPage() {
 
           <input
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) =>
+              setInput(e.target.value)
+            }
             placeholder="Type message..."
             className={`flex-1 p-2 rounded ${
               dark
